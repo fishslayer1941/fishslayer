@@ -244,6 +244,7 @@ def main():
         nop, mue, tme, smb = g("NOP"), g("MUE"), g("TME"), g("SMB")
         lmb = g("LMB")
         lmb17_net = [x for x in (lmb.per_net_ge(GILL, 17), lmb.per_net_ge(TRAP, 17)) if x is not None]
+        smb17_net = [x for x in (smb.per_net_ge(GILL, 17), smb.per_net_ge(TRAP, 17)) if x is not None]
         blc, blg, yep, wae = g("BLC"), g("BLG"), g("YEP"), g("WAE")
         species_txt = ",".join(meta.get("fishSpecies") or []).lower()
         muskie_present = mue.seen or tme.seen or "muskellunge" in species_txt
@@ -310,7 +311,9 @@ def main():
             "smb_cpue_best": r(smb.best_cpue()),
             "smb_pct17": r(smb.share_ge(17), 3),
             "smb_pct19": r(smb.share_ge(19), 3),
-            "smb17_index": r((smb.best_cpue() or 0) * (smb.share_ge(17, shrink=SHRINK) or 0), 3) if smb.seen else None,
+            "smb17_per_hr": r(smb.per_net_ge(EFISH, 17), 3),
+            "smb17_per_net": r(max(smb17_net), 3) if smb17_net else None,
+            "smb18_adj": r(smb.share_ge(18, shrink=SHRINK), 3),
             "smb_max_in": smb.max_len or None,
             # largemouth: electrofishing (fish/hour) and nets (fish/net) are kept apart
             "lmb_ef_cpue": r(lmb.cpue.get(EFISH)),
@@ -364,7 +367,7 @@ def main():
 def score(rows):
     by = lambda col: {x["dow"]: x[col] for x in rows}
     P = {c: pct_rank(by(c)) for c in [
-        "pike30_per_gn", "pike34_adj", "pike28_per_gn", "smb17_index",
+        "pike30_per_gn", "pike34_adj", "pike28_per_gn", "smb17_per_hr", "smb17_per_net", "smb18_adj",
         "crappie_tn_cpue", "crappie10_per_tn", "crappie12_per_tn",
         "bluegill8_per_tn", "perch10_per_gn",
         "walleye_gn_cpue", "walleye18_per_gn", "walleye25_adj", "walleye_stock_lbs_ac_6y",
@@ -394,7 +397,9 @@ def score(rows):
         x["score_largemouth"] = r(0.75 * v(lm) + 0.25 * v("lmb18_adj"), 1) if x[lm] is not None else None
         # Summer hogs: muskie and/or smallmouth
         mu = (50 + 0.5 * v("muskie")) if x["muskie_present"] else 0.0
-        sm = v("smb17_index")
+        # smallmouth: each gear ranked on its own scale (fish/hour vs fish/net)
+        sg = "smb17_per_hr" if x["smb17_per_hr"] is not None else "smb17_per_net"
+        sm = 0.75 * v(sg) + 0.25 * v("smb18_adj") if x[sg] is not None else 0.0
         hi, lo = max(mu, sm), min(mu, sm)
         x["score_muskie"] = r(mu, 1)
         x["score_smallmouth"] = r(sm, 1)

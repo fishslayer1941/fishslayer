@@ -32,7 +32,7 @@ Weights and thresholds are in `pipeline/build.py` (`CONFIG` and `score()`).
 | Trip | Inputs |
 |---|---|
 | Ice spearing | pike 30"+ /GN, share 34"+, × clarity (Secchi 6 ft → 0, 15 ft+ → full) |
-| Summer hogs | muskie (present or stocked; max size; 40"/48" per survey) and smallmouth 17"+ index; stronger species counts most |
+| Summer hogs | muskie (present or stocked; max size; 40"/48" per survey) and smallmouth (17"+ per electrofishing hour, or per net where not electrofished, ranked separately; share 18"+); stronger species counts most |
 | Open water largemouth | 17"+ per electrofishing hour (or 17"+ per net where never electrofished, ranked separately), share 18"+ |
 | Open water walleye | 20"+ /GN and 25"+ /GN, equal weight |
 | Open water pike | pike 30"+ /GN, share 34"+ (no clarity factor) |
