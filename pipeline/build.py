@@ -31,6 +31,7 @@ THIS_YEAR = date.today().year
 SHRINK = 5  # pseudo-count for small length samples
 GILL = "Standard gill nets"
 TRAP = "Standard trap nets"
+EFISH = "Standard electrofishing"
 
 
 def num(x):
@@ -241,6 +242,8 @@ def main():
         sp, n_window, last_date, secchi, n_secchi = summarize_lake(dow, detail, catch_rows, len_rows)
         g = lambda code: sp.get(code, SpeciesAgg())
         nop, mue, tme, smb = g("NOP"), g("MUE"), g("TME"), g("SMB")
+        lmb = g("LMB")
+        lmb17_net = [x for x in (lmb.per_net_ge(GILL, 17), lmb.per_net_ge(TRAP, 17)) if x is not None]
         blc, blg, yep, wae = g("BLC"), g("BLG"), g("YEP"), g("WAE")
         species_txt = ",".join(meta.get("fishSpecies") or []).lower()
         muskie_present = mue.seen or tme.seen or "muskellunge" in species_txt
@@ -309,6 +312,14 @@ def main():
             "smb_pct19": r(smb.share_ge(19), 3),
             "smb17_index": r((smb.best_cpue() or 0) * (smb.share_ge(17, shrink=SHRINK) or 0), 3) if smb.seen else None,
             "smb_max_in": smb.max_len or None,
+            # largemouth: electrofishing (fish/hour) and nets (fish/net) are kept apart
+            "lmb_ef_cpue": r(lmb.cpue.get(EFISH)),
+            "lmb17_per_hr": r(lmb.per_net_ge(EFISH, 17), 3),
+            "lmb17_per_net": r(sum(lmb17_net) / len(lmb17_net), 3) if lmb17_net else None,
+            "lmb_pct15": r(lmb.share_ge(15), 3),
+            "lmb_pct17": r(lmb.share_ge(17), 3),
+            "lmb18_adj": r(lmb.share_ge(18, shrink=SHRINK), 3),
+            "lmb_max_in": lmb.max_len or None,
             # crappie
             "crappie_tn_cpue": r(blc.cpue.get(TRAP)),
             "crappie_pct10": r(blc.share_ge(10), 3),
@@ -330,6 +341,8 @@ def main():
             "walleye_pct20": r(wae.share_ge(20), 3),
             "walleye_pct25": r(wae.share_ge(25), 3),
             "walleye25_adj": r(wae.share_ge(25, shrink=SHRINK), 3),
+            "walleye20_per_gn": r(wae.per_net_ge(GILL, 20), 3),
+            "walleye25_per_gn": r(wae.per_net_ge(GILL, 25), 3),
             "walleye18_per_gn": r(wae.per_net_ge(GILL, 18), 3),
             "walleye_max_in": wae.max_len or None,
             "walleye_stock_lbs_ac_6y": r(wae_st[0], 2),
@@ -355,7 +368,8 @@ def score(rows):
         "crappie_tn_cpue", "crappie10_per_tn", "crappie12_per_tn",
         "bluegill8_per_tn", "perch10_per_gn",
         "walleye_gn_cpue", "walleye18_per_gn", "walleye25_adj", "walleye_stock_lbs_ac_6y",
-        "laketrout_cpue_best", "laketrout24_adj", "perch_gn_cpue", "perch12_adj"]}
+        "laketrout_cpue_best", "laketrout24_adj", "perch_gn_cpue", "perch12_adj",
+        "walleye20_per_gn", "walleye25_per_gn", "lmb17_per_hr", "lmb17_per_net", "lmb18_adj"]}
     # muskie: biggest fish sampled + 40"/48" fish per survey (normalized for survey effort)
     mue_size = {x["dow"]: (x["muskie_max_in"] or 0) + 10 * x["muskie40_per_survey"]
                 + 20 * x["muskie48_per_survey"] if x["muskie_present"] else None for x in rows}
@@ -370,6 +384,14 @@ def score(rows):
         x["clarity_score"] = r(cl, 2)
         x["score_spearing"] = r(pike * (0.4 + 0.6 * cl) if cl is not None else pike * 0.4, 1) \
             if x["pike_gn_cpue"] is not None else None
+        # Open water pike: same big-pike measure as spearing, no clarity factor
+        x["score_open_pike"] = r(pike, 1) if x["pike_gn_cpue"] is not None else None
+        # Open water walleye: size only (20"+ and 25"+ per net)
+        x["score_open_walleye"] = r(0.5 * v("walleye20_per_gn") + 0.5 * v("walleye25_per_gn"), 1) \
+            if x["walleye_gn_cpue"] is not None else None
+        # Largemouth: 17"+ catch rate, ranked within its own gear (electrofishing first), + 18"+ share
+        lm = "lmb17_per_hr" if x["lmb17_per_hr"] is not None else "lmb17_per_net"
+        x["score_largemouth"] = r(0.75 * v(lm) + 0.25 * v("lmb18_adj"), 1) if x[lm] is not None else None
         # Summer hogs: muskie and/or smallmouth
         mu = (50 + 0.5 * v("muskie")) if x["muskie_present"] else 0.0
         sm = v("smb17_index")

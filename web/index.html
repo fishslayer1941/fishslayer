@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FishSlayer 3.0</title>
-<meta name="claude:search" content="An interactive map that ranks Minnesota lakes for ice fishing (pike spearing, walleye, crappies, jumbo perch, multispecies, lake trout) and open-water muskie and smallmouth. Pick a tab and target, filter by distance from the Twin Cities, size and access, and click a lake for the survey numbers behind its score and a 7-day solunar and barometric pressure outlook. A dark lake-blue map with blaze-orange hot spots, like a fishing hot-spot finder built on state fish survey data.">
+<meta name="claude:search" content="An interactive map that ranks Minnesota lakes for ice fishing (pike spearing, walleye, crappies, jumbo perch, multispecies, lake trout) and open water (muskie, smallmouth, largemouth, walleye, pike). Pick a tab and target, filter by distance from the Twin Cities, size and access, and click a lake for the survey numbers behind its score and a 7-day solunar and barometric pressure outlook. A dark lake-blue map with blaze-orange hot spots, like a fishing hot-spot finder built on state fish survey data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -121,6 +121,15 @@ const USES = [
  {id:'smallmouth', g:'open', name:'Smallmouth only', key:'score_smallmouth', ok:l => l.smb_cpue_best > 0,
   why:'<b>Big smallmouth.</b> Lakes where smallmouth were sampled, ranked on smallmouth 17"+ per sampling unit.',
   parts:[['Smallmouth score','score_smallmouth',100],['Share of smallmouth 17"+','smb_pct17',.5,'%'],['Share of smallmouth 19"+','smb_pct19',.25,'%'],['Largest smallmouth (in)','smb_max_in',22]]},
+ {id:'largemouth', g:'open', name:'Largemouth', key:'score_largemouth',
+  why:'<b>Big largemouth.</b> Largemouth 17"+ per hour of electrofishing, plus a bonus for the share 18"+. Lakes that were only netted are ranked on 17"+ per net against other netted lakes. Nets catch bass poorly, so trust the electrofished lakes more.',
+  parts:[['Largemouth 17"+ per hour (electrofishing)','lmb17_per_hr',40],['Largemouth 17"+ per net','lmb17_per_net',1],['All largemouth per hour','lmb_ef_cpue',125],['Share 15"+','lmb_pct15',.6,'%'],['Share 17"+','lmb_pct17',.5,'%'],['Largest largemouth (in)','lmb_max_in',23]]},
+ {id:'open-walleye', g:'open', name:'Walleye', key:'score_open_walleye',
+  why:'<b>Big walleye.</b> Walleye 20"+ and 25"+ per gill net, counted equally. Unlike the Ice walleye score, total numbers and stocking don\'t count.',
+  parts:[['Walleye 20"+ per gill net','walleye20_per_gn',6],['Walleye 25"+ per gill net','walleye25_per_gn',1.5],['All walleye per gill net','walleye_gn_cpue',20],['Share 20"+','walleye_pct20',.5,'%'],['Share 25"+','walleye_pct25',.2,'%'],['Largest walleye (in)','walleye_max_in',32]]},
+ {id:'open-pike', g:'open', name:'Pike', key:'score_open_pike',
+  why:'<b>Big pike, any water clarity.</b> Pike 30"+ per gill net, plus a bonus for the share 34"+. This is the spearing score without the clear-water factor.',
+  parts:[['Pike 30"+ per gill net','pike30_per_gn',2],['Share of pike 34"+','pike_pct34',.25,'%'],['Pike per gill net','pike_gn_cpue',25],['Largest pike (in)','pike_max_in',45],['Secchi (ft)','secchi_ft',25]]},
  {id:'crappie', g:'ice', name:'Crappies', key:'score_ice_crappie',
   why:'<b>Big and plentiful.</b> Crappies per trap net, crappies 10"+ per trap net, and a bonus for 12-inchers.',
   parts:[['Crappie per trap net','crappie_tn_cpue',20],['Crappie 10"+ per trap net','crappie10_per_tn',5],['Share 10"+','crappie_pct10',1,'%'],['Share 12"+','crappie_pct12',.5,'%'],['Largest crappie (in)','crappie_max_in',16]]},
