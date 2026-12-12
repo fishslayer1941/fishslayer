@@ -1,0 +1,10 @@
+# Allowlist: only the code and the web app are published. Personal spreadsheets,
+# photos and the 250 MB raw DNR cache stay local.
+/*
+!/.gitignore
+!/.github/
+!/pipeline/
+!/web/
+!/README.md
+!/refresh.ps1
+__pycache__/

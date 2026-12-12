@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FishSlayer 3.0</title>
+<meta name="claude:search" content="An interactive map that ranks Minnesota lakes for ice fishing (pike spearing, walleye, crappies, jumbo perch, multispecies, lake trout) and open-water muskie and smallmouth. Pick a tab and target, filter by distance from the Twin Cities, size and access, and click a lake for the survey numbers behind its score and a 7-day solunar and barometric pressure outlook. A dark lake-blue map with blaze-orange hot spots, like a fishing hot-spot finder built on state fish survey data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#f4f8fa,#07161e);--ink:light-dark(#0b2230,#e6f1f5);--mute:light-dark(#4d6573,#93aebb);
+ --lake:#0d3b4f;--lake2:light-dark(#dcebf1,#0f2a37);--land:light-dark(#eef3f1,#0b1f29);--line:light-dark(#b9cdd6,#24465a);
+ --hot:#ff5a1f;--card:light-dark(#ffffff,#0c222d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+header{background:var(--lake);color:#fff;padding:18px max(3vw,16px) 0}
+header h1{font-size:clamp(32px,5vw,46px)}
+header h1 span{color:var(--hot)}
+header p{margin:4px 0 14px;color:#c9e0ea;max-width:70ch}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{flex:none;font:600 16px Inter,sans-serif;color:#cfe3ec;background:transparent;border:0;border-radius:10px 10px 0 0;padding:12px 16px;min-height:44px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+nav button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#why{padding:12px max(3vw,16px);color:var(--mute);font-size:15px;max-width:1240px}
+#why b{color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:0 max(3vw,16px) 12px}
+.filters label[hidden]{display:none}
+.filters label{display:flex;gap:6px;align-items:center;font-size:15px;color:var(--mute)}
+input,select{font:16px Inter,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+input[type=checkbox]{min-height:auto;width:20px;height:20px;accent-color:var(--hot)}
+#q{width:min(240px,100%)}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0;border-top:1px solid var(--line);height:max(560px,calc(100vh - 250px))}
+#map{background:var(--lake2);height:100%}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--card);overflow:hidden}
+#count{padding:10px 16px;font-size:14px;color:var(--mute);border-bottom:1px solid var(--line)}
+ol{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1}
+li button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center;width:100%;padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+li button:hover,li button[aria-current=true]{background:var(--lake2)}
+li button:focus-visible{outline:3px solid var(--hot);outline-offset:-3px}
+.sc{font:700 26px "Barlow Condensed",sans-serif;text-align:center;border-radius:8px;padding:2px 0;color:#fff}
+.nm{font-weight:600}.sub{font-size:13px;color:var(--mute)}
+#detail{border-top:2px solid var(--hot);padding:14px 16px;max-height:55%;overflow-y:auto;display:none}
+#detail.on{display:block}
+#detail h2{font-size:30px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--hot)}
+.bar s{display:block;background:var(--lake2);border-radius:5px;text-decoration:none}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:12px 0}
+.kv div{background:var(--lake2);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--mute)}
+.kv b{display:block;font-size:18px;color:var(--ink)}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.warn{background:light-dark(#fff1ea,#2a160d);border-left:3px solid var(--hot);padding:6px 10px;font-size:13px;margin:8px 0}
+#detail a{color:var(--hot)}
+footer{padding:16px max(3vw,16px);font-size:13px;color:var(--mute)}
+footer a{color:inherit}
+.leaflet-container{background:var(--lake2);font:inherit}
+.leaflet-tooltip{font:13px Inter,sans-serif}
+#load{padding:24px;color:var(--mute)}
+#detail h3{font-size:22px;margin:16px 0 2px}
+.fc{display:grid;gap:6px;margin:8px 0}
+.day{display:grid;grid-template-columns:3.4em 2.2em minmax(0,1fr) minmax(0,8.5em);gap:4px 10px;align-items:center;font-size:13px;background:var(--lake2);border-radius:8px;padding:7px 10px}
+.day.best{outline:2px solid var(--hot)}
+.day b{font-size:14px}.day .ph{font-size:20px;line-height:1;text-align:center}
+.day .st{color:var(--hot);letter-spacing:1px;font-size:14px}
+.day .pr{text-align:right;font-variant-numeric:tabular-nums}
+.day .t{grid-column:1/-1;color:var(--mute)}
+.day .t em{font-style:normal;color:var(--ink);font-weight:600}
+.spark{width:100%;height:46px;display:block;margin:6px 0 2px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);height:auto}#map{height:58vh}aside{border-left:0;max-height:none}ol{max-height:60vh}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+ <h1>Fish<span>Slayer</span> 3.0</h1>
+ <p>Minnesota lakes ranked from DNR fish surveys. Pick a trip, click a lake to see the numbers behind its score.</p>
+ <nav role="tablist" id="tabs"></nav>
+</header>
+<div id="why"></div>
+<div class="filters">
+ <label for="mode">Target <select id="mode"></select></label>
+ <label for="q">Lake <input id="q" type="search" placeholder="Name or county"></label>
+ <label for="dist">From Twin Cities <select id="dist"><option value="0">Anywhere</option><option value="40">40 mi (quick hit)</option><option value="75">75 mi (day trip)</option><option value="120">120 mi</option></select></label>
+ <label for="acres">Min acres <select id="acres"><option value="0">Any</option><option value="50">50</option><option value="150" selected>150</option><option value="500">500</option><option value="1500">1,500</option></select></label>
+ <label for="since">Surveyed since <select id="since"><option value="0">Any</option><option value="2016">2016</option><option value="2019" selected>2019</option><option value="2022">2022</option></select></label>
+ <label for="acc"><input id="acc" type="checkbox" checked> Public access</label>
+ <label for="spear" id="spearWrap" hidden><input id="spear" type="checkbox" checked> Spearing legal</label>
+ <label for="top">Show <select id="top"><option value="100">Top 100</option><option value="300" selected>Top 300</option><option value="5000">All</option></select></label>
+</div>
+<main>
+ <div id="map"><p id="load">Loading lake data…</p></div>
+ <aside>
+  <div id="count"></div>
+  <section id="detail" aria-live="polite"></section>
+  <ol id="list"></ol>
+ </aside>
+</main>
+<footer id="foot">Data: Minnesota DNR LakeFinder fish surveys and stocking reports (2016 on), and MPCA Secchi readings. Catch figures are CPUE: fish per net, so lakes netted harder don't look better. Scores are percentile ranks against every other surveyed lake (0–100). Surveys sample a lake for a few days, so treat scores as a shortlist, not a guarantee. Solunar times are computed for each lake. The pressure forecast is a snapshot from Open-Meteo taken at the last refresh. Always check current regulations.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+<script>
+{
+const GROUPS = [{id:'ice', name:'Ice'}, {id:'open', name:'Open water (summer hogs)'}];
+const USES = [
+ {id:'spearing', g:'ice', name:'Pike spearing', key:'score_spearing',
+  why:'<b>Big pike in clear water.</b> Pike 30"+ per gill net and the share of pike 34"+, multiplied by a clarity factor from summer Secchi depth (no credit below 6 ft, full credit at 15 ft+). Lakes where dark house spearing isn\'t allowed under the 2026 regulations are hidden: Baby Lake, Lake Pepin, Lake St. Croix, lakes closed to fishing, and lakes where pike are catch-and-release only.',
+  parts:[['Pike 30"+ per gill net','pike30_per_gn',2],['Share of pike 34"+','pike_pct34',.25,'%'],['Pike per gill net','pike_gn_cpue',25],['Secchi (ft)','secchi_ft',25]]},
+ {id:'summer', g:'open', name:'Muskie + smallmouth', key:'score_summer_hogs',
+  why:'<b>Muskie and smallmouth.</b> Muskie presence (sampled or stocked in the last 10 years), the biggest muskie sampled and 40"+ fish per survey, blended with smallmouth 17"+ per sampling unit. Whichever species is stronger counts most.',
+  parts:[['Muskie score','score_muskie',100],['Largest muskie (in)','muskie_max_in',55],['Muskies 40"+ per survey','muskie40_per_survey',2],['Last muskie stocking','muskie_stock_last',0,'yr'],['Smallmouth score','score_smallmouth',100],['Share of smallmouth 17"+','smb_pct17',.5,'%'],['Largest smallmouth (in)','smb_max_in',22]]},
+ {id:'muskie', g:'open', name:'Muskie only', key:'score_muskie', ok:l => l.muskie_present,
+  why:'<b>Muskie water.</b> Lakes with muskies sampled or stocked in the last 10 years, ranked on the biggest muskie sampled and 40"+ and 48"+ fish per survey.',
+  parts:[['Muskie score','score_muskie',100],['Largest muskie (in)','muskie_max_in',55],['Muskies 40"+ per survey','muskie40_per_survey',2],['Muskies 48"+ per survey','muskie48_per_survey',.5],['Last muskie stocking','muskie_stock_last',0,'yr']]},
+ {id:'smallmouth', g:'open', name:'Smallmouth only', key:'score_smallmouth', ok:l => l.smb_cpue_best > 0,
+  why:'<b>Big smallmouth.</b> Lakes where smallmouth were sampled, ranked on smallmouth 17"+ per sampling unit.',
+  parts:[['Smallmouth score','score_smallmouth',100],['Share of smallmouth 17"+','smb_pct17',.5,'%'],['Share of smallmouth 19"+','smb_pct19',.25,'%'],['Largest smallmouth (in)','smb_max_in',22]]},
+ {id:'crappie', g:'ice', name:'Crappies', key:'score_ice_crappie',
+  why:'<b>Big and plentiful.</b> Crappies per trap net, crappies 10"+ per trap net, and a bonus for 12-inchers.',
+  parts:[['Crappie per trap net','crappie_tn_cpue',20],['Crappie 10"+ per trap net','crappie10_per_tn',5],['Share 10"+','crappie_pct10',1,'%'],['Share 12"+','crappie_pct12',.5,'%'],['Largest crappie (in)','crappie_max_in',16]]},
+ {id:'multi', g:'ice', name:'Multispecies (pike + panfish)', key:'score_ice_multi',
+  why:'<b>Big pike plus good panfish.</b> Pike 28"+ per gill net, plus the best two of bluegill 8"+, perch 10"+ and crappie 10"+.',
+  parts:[['Pike 28"+ per gill net','pike28_per_gn',3],['Panfish score','score_panfish',100],['Bluegill 8"+ per trap net','bluegill8_per_tn',10],['Perch 10"+ per gill net','perch10_per_gn',5],['Crappie 10"+ per trap net','crappie10_per_tn',5]]},
+ {id:'walleye', g:'ice', name:'Walleye', key:'score_ice_walleye',
+  why:'<b>Lots of walleye, with size.</b> Walleye per gill net, walleye 18"+ per gill net, a bonus for the share 25"+, and pounds stocked per acre over the last 6 years. Stained water (low Secchi) often fishes better in daylight.',
+  parts:[['Walleye per gill net','walleye_gn_cpue',20],['Walleye 18"+ per gill net','walleye18_per_gn',6],['Share 20"+','walleye_pct20',.5,'%'],['Share 25"+','walleye_pct25',.2,'%'],['Stocked lb/acre, 6 yrs','walleye_stock_lbs_ac_6y',3],['Years stocked of last 6','walleye_stock_years_6y',6],['Largest walleye (in)','walleye_max_in',30],['Secchi (ft)','secchi_ft',25]]},
+ {id:'perch', g:'ice', name:'Jumbo perch', key:'score_ice_perch',
+  why:'<b>Jumbos, not dinks.</b> Perch per gill net, perch 10"+ per gill net, and the share 12"+.',
+  parts:[['Perch per gill net','perch_gn_cpue',40],['Perch 10"+ per gill net','perch10_per_gn',5],['Share 10"+','perch_pct10',.5,'%'],['Share 12"+','perch_pct12',.15,'%'],['Largest perch (in)','perch_max_in',15],['Secchi (ft)','secchi_ft',25]]},
+ {id:'laketrout', g:'ice', name:'Lake trout', key:'score_ice_laketrout', acc:false,
+  why:'<b>Lake trout water.</b> Lakes where lake trout were netted or stocked. Scored on lake trout per net (deep, shallow or standard gill nets, whichever caught most) and the share 24"+. Lakes known to hold lakers but without recent nets get a flat 20. Most are small, deep lakes in the Arrowhead, so set Min acres to Any. Public access starts off on this tab because BWCA lakes are reached by portage. The lake trout season differs inside and outside the BWCA.',
+  parts:[['Lake trout per net','laketrout_cpue_best',5],['Share 24"+','laketrout_pct24',.5,'%'],['Largest lake trout (in)','laketrout_max_in',36],['Last lake trout stocking','laketrout_stock_last',0,'yr'],['Max depth (ft)','max_depth_ft',150],['Secchi (ft)','secchi_ft',30]]}
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, pct) => v == null || v === '' ? '–' : pct ? Math.round(v*100)+'%' : (+v >= 10 ? Math.round(v) : (+v).toFixed(+v < 1 ? 2 : 1));
+const HOME = [44.9778, -93.2650]; // downtown Minneapolis
+const miles = (a, b) => { const R = 3958.8, r = Math.PI / 180, dLa = (b[0]-a[0])*r, dLo = (b[1]-a[1])*r;
+  const h = Math.sin(dLa/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const ramp = s => s == null ? '#8aa' : s >= 90 ? '#ff5a1f' : s >= 75 ? '#ff8a3d' : s >= 55 ? '#e8b04a' : s >= 35 ? '#6fa7b8' : '#4b7385';
+let L_ = [], use = USES[0], sel = null, map, dots, rows = [];
+const K = () => use.key;
+
+const store = {get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+for (const id of ['acres','since','top','dist']) { const v = store.get('fs_'+id); if (v) $(id).value = v; }
+const a0 = store.get('fs_acc'); if (a0) $('acc').checked = a0 === '1';
+
+$('tabs').innerHTML = GROUPS.map(g => `<button role="tab" id="t-${g.id}" aria-selected="false">${g.name}</button>`).join('');
+GROUPS.forEach(g => $('t-'+g.id).onclick = () => { const m = store.get('fs_mode_'+g.id); location.hash = USES.some(u => u.id === m && u.g === g.id) ? m : USES.find(u => u.g === g.id).id; });
+$('mode').addEventListener('input', () => { location.hash = $('mode').value; });
+
+function pickUse() {
+  use = USES.find(u => '#'+u.id === location.hash) || USES[0];
+  GROUPS.forEach(g => $('t-'+g.id).setAttribute('aria-selected', g.id === use.g));
+  $('mode').innerHTML = USES.filter(u => u.g === use.g).map(u => `<option value="${u.id}"${u === use ? ' selected' : ''}>${u.name}</option>`).join('');
+  store.set('fs_mode_'+use.g, use.id); sel = null; $('detail').className = '';
+  $('acc').checked = use.acc === false ? false : (store.get('fs_acc') || '1') === '1';
+  $('spearWrap').hidden = use.id !== 'spearing';
+  $('why').innerHTML = use.why;
+  render();
+}
+
+function filtered() {
+  const q = $('q').value.trim().toLowerCase(), dm = +$('dist').value, ac = +$('acres').value, since = +$('since').value, acc = $('acc').checked,
+    sp = use.id === 'spearing' && $('spear').checked;
+  const key = K();
+  return L_.filter(l => l[key] != null && (!use.ok || use.ok(l)) && (l.acres || 0) >= ac && (!acc || l.public_access) && (!sp || l.spear_ok !== false)
+      && (!dm || l.mi <= dm) && (!since || (l.last_survey || '0') >= String(since))
+      && (!q || (l.name || '').toLowerCase().includes(q) || (l.county || '').toLowerCase().includes(q)))
+    .sort((a, b) => b[key] - a[key]);
+}
+
+function render() {
+  if (!map) return;
+  const all = filtered();
+  rows = all.slice(0, +$('top').value);
+  $('count').textContent = `${rows.length} of ${all.length} matching lakes, best first`;
+  $('list').innerHTML = rows.map((l, i) => `<li><button data-i="${i}" ${l === sel ? 'aria-current="true"' : ''}>
+    <span class="sc" style="background:${ramp(l[K()])}">${Math.round(l[K()])}</span>
+    <span><span class="nm">${esc(l.name)}</span><br><span class="sub">${esc(l.county)} Co. · ${Math.round(l.mi)} mi · ${fmt(l.acres)} ac · surveyed ${esc((l.last_survey||'').slice(0,4))}</span></span></button></li>`).join('');
+  dots.clearLayers();
+  [...rows].reverse().forEach(l => {
+    const s = l[K()];
+    L.circleMarker([l.lat, l.lon], {radius: 3 + s / 14, color: '#06202b', weight: l === sel ? 3 : .6, fillColor: ramp(s), fillOpacity: .9})
+      .bindTooltip(`${esc(l.name)} · ${Math.round(s)}`).on('click', () => show(l, true)).addTo(dots);
+  });
+  if (sel && !rows.includes(sel)) { sel = null; $('detail').className = ''; }
+  if (sel) show(sel, false);
+}
+
+$('list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(rows[+b.dataset.i], false, true); });
+
+// ---- solunar (computed here) + pressure forecast (forecast.json, pulled by pipeline/forecast.py)
+let FC = null;
+const LIVE = {};   // per-lake live Open-Meteo pull; artifact sandboxes may block it, then the snapshot is used
+async function liveForecast(l) {
+  if (l.dow in LIVE) return;
+  LIVE[l.dow] = null;
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${l.lat.toFixed(3)}&longitude=${l.lon.toFixed(3)}&hourly=pressure_msl&daily=temperature_2m_min,temperature_2m_max,wind_speed_10m_max,precipitation_sum&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FChicago&forecast_days=7`);
+    if (!r.ok) return;
+    const j = await r.json(), d = j.daily;
+    LIVE[l.dow] = {live: true, pulled: new Date().toISOString().slice(0, 16) + 'Z', step: 1, lat0: l.lat, lon0: l.lon, nlat: 1, nlon: 1, t0: j.hourly.time[0],
+      p: [j.hourly.pressure_msl.map(v => v == null ? null : Math.round(v * 10))],
+      d: [d.time.map((_, i) => [d.temperature_2m_min[i], d.temperature_2m_max[i], d.wind_speed_10m_max[i]].map(v => v == null ? null : Math.round(v)).concat(Math.round((d.precipitation_sum[i] || 0) * 100)))]};
+    if (sel === l) show(l, false);
+  } catch (e) { /* blocked or offline: keep the snapshot */ }
+}
+const MIN = 6e4, tm = d => d ? d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s?([AP])M/i, (m, a) => a.toLowerCase()) : '–';
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const PHASES = ['New','Waxing crescent','First quarter','Waxing gibbous','Full','Waning gibbous','Last quarter','Waning crescent'];
+const moonSVG = ph => { const rx = (9 * Math.abs(Math.cos(2 * Math.PI * ph))).toFixed(2), wax = ph < .5, gib = Math.abs(ph - .5) < .25;
+  return `<svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#24465a" stroke="#93aebb" stroke-width=".6"/>
+    <path d="M10 1A9 9 0 0 ${wax ? 1 : 0} 10 19A${rx} 9 0 0 ${wax === gib ? 1 : 0} 10 1Z" fill="#f3ead2"/></svg>`; };
+function solunar(day, lat, lon) {
+  const t0 = new Date(day.getFullYear(), day.getMonth(), day.getDate()), alt = t => SunCalc.getMoonPosition(new Date(+t0 + t*MIN), lat, lon).altitude;
+  let hi = null, lo = null;
+  for (let t = 0, a0 = alt(-10), a1 = alt(0); t < 1440; t += 10) {     // local max = overhead, local min = underfoot
+    const a2 = alt(t + 10);
+    if (a1 > a0 && a1 >= a2) hi = new Date(+t0 + t*MIN);
+    if (a1 < a0 && a1 <= a2) lo = new Date(+t0 + t*MIN);
+    a0 = a1; a1 = a2;
+  }
+  const mt = SunCalc.getMoonTimes(t0, lat, lon), sun = SunCalc.getTimes(new Date(+t0 + 720*MIN), lat, lon);
+  const ph = SunCalc.getMoonIllumination(new Date(+t0 + 720*MIN)).phase;
+  const majors = [hi, lo].filter(Boolean).sort((a, b) => a - b), minors = [mt.rise, mt.set].filter(Boolean).sort((a, b) => a - b);
+  const nearSun = d => [sun.sunrise, sun.sunset].some(x => x && Math.abs(d - x) <= 75*MIN);
+  const phaseK = 1 - Math.min(Math.abs(ph - .5), Math.min(ph, 1 - ph)) / .25;       // 1 at new/full, 0 at quarters
+  const overlap = majors.some(nearSun) + minors.some(nearSun);
+  const stars = Math.max(1, Math.min(4, 1 + Math.round(phaseK * 2) + (overlap ? 1 : 0)));
+  return {majors, minors, sun, ph, stars, phase: PHASES[Math.round(ph * 8) % 8], nearSun};
+}
+function pressure(day, lat, lon, FC) {
+  if (!FC) return null;
+  const i = Math.round((lat - FC.lat0) / FC.step), j = Math.round((lon - FC.lon0) / FC.step);
+  if (i < 0 || j < 0 || i >= FC.nlat || j >= FC.nlon) return null;
+  const g = i * FC.nlon + j, d = Math.round((new Date(ymd(day)+'T00:00Z') - new Date(FC.t0.slice(0,10)+'T00:00Z')) / 864e5);
+  const hrs = FC.p[g].slice(d*24, d*24 + 24).filter(v => v != null);
+  if (d < 0 || hrs.length < 12) return null;
+  const inHg = v => v / 10 * 0.02953, chg = (hrs[hrs.length-1] - hrs[0]) / 10;
+  return {inHg: inHg(hrs.reduce((a, b) => a + b) / hrs.length), chg, trend: chg <= -3 ? 'falling' : chg >= 3 ? 'rising' : 'steady',
+          w: FC.d[g][d], series: FC.p[g], g};
+}
+function forecastHTML(l) {
+  const FC = LIVE[l.dow] || window.FCsnap;
+  const today = new Date(), days = [...Array(7)].map((_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i));
+  const D = days.map(d => ({d, s: solunar(d, l.lat, l.lon), p: pressure(d, l.lat, l.lon, FC)}));
+  D.forEach(x => x.k = x.s.stars + (x.p ? (x.p.trend === 'falling' ? 1.5 : x.p.trend === 'rising' ? -1.5 : 0) : 0));
+  const best = D.reduce((a, b) => b.k > a.k ? b : a);
+  const tl = (arr, s) => arr.map(t => s.nearSun(t) ? `<em>${tm(t)}</em>` : tm(t)).join(', ') || '–';
+  const arrow = {falling: '↘ falling', rising: '↗ rising', steady: '→ steady'};
+  let spark = '';
+  const p0 = D.find(x => x.p)?.p;
+  if (p0) {
+    const off = Math.round((new Date(ymd(days[0])+'T00:00Z') - new Date(FC.t0.slice(0,10)+'T00:00Z')) / 36e5);
+    const ser = p0.series.slice(off, off + 168).map(v => v == null ? null : v / 10);
+    const ok = ser.filter(v => v != null), mn = Math.min(...ok), mx = Math.max(...ok), W = 700, H = 46, rng = Math.max(mx - mn, 4);
+    const pts = ser.map((v, i) => v == null ? '' : `${(i / 167 * W).toFixed(1)},${(H - 4 - (v - mn) / rng * (H - 8)).toFixed(1)}`).filter(Boolean).join(' ');
+    spark = `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Pressure over the next 7 days, ${(mn*0.02953).toFixed(2)} to ${(mx*0.02953).toFixed(2)} inHg">
+      ${[1,2,3,4,5,6].map(i => `<line x1="${i*W/7}" x2="${i*W/7}" y1="0" y2="${H}" stroke="currentColor" stroke-opacity=".15"/>`).join('')}
+      <polyline points="${pts}" fill="none" stroke="#ff5a1f" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  return `<h3>Next 7 days here</h3>
+    <p class="note">Best bet: <b>${best.d.toLocaleDateString([], {weekday: 'long'})}</b>. Stars are solunar (moon phase, plus a star when a feeding period lands within 75 min of sunrise or sunset, shown in bold). Falling pressure ahead of a front usually helps; a sharp rise after a front usually slows the bite.</p>
+    ${spark ? spark + '<p class="note" style="margin:0">Barometric pressure, 7 days</p>' : ''}
+    <div class="fc">${D.map(x => `<div class="day${x === best ? ' best' : ''}">
+      <b>${x.d.toLocaleDateString([], {weekday: 'short'})}<br><span class="sub">${x.d.getMonth()+1}/${x.d.getDate()}</span></b>
+      <span class="ph" title="${x.s.phase} moon">${moonSVG(x.s.ph)}</span>
+      <span><span class="st" aria-label="${x.s.stars} of 4 stars">${'★'.repeat(x.s.stars)}${'☆'.repeat(4 - x.s.stars)}</span><br><span class="sub">${x.s.phase}</span></span>
+      <span class="pr">${x.p ? `${x.p.inHg.toFixed(2)} inHg<br><span class="sub">${arrow[x.p.trend]} ${x.p.chg > 0 ? '+' : ''}${(x.p.chg*0.02953).toFixed(2)}</span>` : '<span class="sub">no forecast</span>'}</span>
+      <span class="t">Major ${tl(x.s.majors, x.s)} · Minor ${tl(x.s.minors, x.s)} · Sun ${tm(x.s.sun.sunrise)}–${tm(x.s.sun.sunset)}${x.p && x.p.w ? ` · ${x.p.w[0]}–${x.p.w[1]}°F, wind to ${x.p.w[2]} mph${x.p.w[3] ? `, ${(x.p.w[3]/100).toFixed(2)}" precip` : ''}` : ''}</span>
+    </div>`).join('')}</div>
+    <p class="note">${!FC ? 'No pressure forecast loaded.' : FC.live ? 'Weather live from Open-Meteo for this lake.' : `Weather from Open-Meteo, snapshot pulled ${esc(FC.pulled.replace('T', ' ').replace('Z', ' UTC'))} (live pull unavailable here).`} Majors last about 2 hours (moon overhead or underfoot), minors about 1 hour (moonrise or moonset).</p>`;
+}
+
+function show(l, fromMap, pan) {
+  const changed = sel !== l; sel = l;
+  const d = $('detail'); d.className = 'on';
+  const s = l[K()];
+  const lim = use.parts.map(([lab, k, max, p]) => {
+    const v = l[k]; const w = v == null || !max ? 0 : Math.min(100, 100 * v / max);
+    return `<div class="bar"><span>${lab}</span><s><i style="width:${w}%"></i></s><em>${p === 'yr' ? esc(v ?? 'none') : fmt(v, p === '%')}</em></div>`; }).join('');
+  const warns = [];
+  if (use.id === 'spearing' && l.spear_ok === false) warns.push('<b>No dark house spearing:</b> ' + esc(l.spear_note) + '.');
+  else if (use.id === 'spearing' && /northern pike/i.test(l.special_regs || '')) warns.push('<b>Special pike regulation:</b> on this lake, the special pike limits apply to speared pike as well as to angled ones.');
+  if (l.special_regs) warns.push('Special regs: ' + esc(l.special_regs));
+  d.innerHTML = `<h2>${esc(l.name)} <span style="color:${ramp(s)}">${Math.round(s)}</span></h2>
+    <div class="sub">${esc(l.county)} County · near ${esc(l.town || '–')} · DOW ${esc(l.dow)}</div>
+    ${lim}
+    <div class="kv"><div><b>${fmt(l.acres)}</b>acres</div><div><b>${fmt(l.max_depth_ft)}</b>max depth ft</div><div><b>${fmt(l.secchi_ft)}</b>Secchi ft</div><div><b>${esc(l.last_survey || '–')}</b>last survey</div><div><b>${l.surveys_in_window}</b>surveys used</div><div><b>${l.public_access ? 'Yes' : 'No'}</b>public access</div><div><b>${Math.round(l.mi)}</b>miles from Mpls</div></div>
+    ${warns.map(w => `<div class="warn">${w}</div>`).join('')}
+    ${l.invasives ? `<p class="note">Invasives: ${esc(l.invasives)}</p>` : ''}
+    <p class="note"><a href="https://www.dnr.state.mn.us/lakefind/lake.html?id=${encodeURIComponent(l.dow)}" target="_blank" rel="noopener">Open DNR LakeFinder page</a></p>
+    ${window.SunCalc ? forecastHTML(l) : ''}`;
+  liveForecast(l);
+  if (changed) render();
+  if (pan || fromMap) map.panTo([l.lat, l.lon]);
+}
+
+for (const id of ['q','dist','acres','since','acc','top','spear']) $(id).addEventListener('input', () => {
+  if (id !== 'q' && id !== 'spear' && !(id === 'acc' && use.acc === false)) store.set('fs_'+id, id === 'acc' ? ($('acc').checked ? '1' : '0') : $(id).value);
+  if (id === 'dist') map.fitBounds(+$('dist').value ? L.latLng(HOME).toBounds(+$('dist').value * 1609 * 2.1) : [[43.4, -97.3], [49.4, -89.5]]);
+  render(); });
+addEventListener('hashchange', pickUse);
+
+async function getJSON(url, onBytes) {
+  const r = await fetch(url); const rd = r.body.getReader(); const parts = []; let n = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes && onBytes(n); }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+(async () => {
+  try {
+    const [data, geo] = await Promise.all([
+      getJSON('lakes.json', n => $('load').textContent = `Loading lake data… ${(n/1e6).toFixed(1)} MB`),
+      getJSON('mn_counties.json')]);
+    getJSON('forecast.json').then(f => { FC = window.FCsnap = f; if (sel) show(sel, false); }).catch(() => {});
+    L_ = data.rows.map(r => Object.fromEntries(data.cols.map((c, i) => [c, r[i]])));
+    L_.forEach(l => l.mi = miles(HOME, [l.lat, l.lon]));
+    $('foot').append(` Built ${data.built} from ${L_.length.toLocaleString()} lakes with recent surveys.`);
+    $('load').remove();
+    map = L.map('map', {preferCanvas: true, zoomSnap: .25, attributionControl: false}).fitBounds([[43.4, -97.3], [49.4, -89.5]]);
+    L.geoJSON(geo, {style: {color: getComputedStyle(document.body).getPropertyValue('--line').trim() || '#8aa', weight: 1, fillColor: '#7f9da8', fillOpacity: .12},
+      interactive: false}).addTo(map);
+    dots = L.layerGroup().addTo(map);
+    L.circleMarker(HOME, {radius: 6, color: '#fff', weight: 2, fillColor: '#06202b', fillOpacity: 1, interactive: false}).addTo(map);
+    if (+$('dist').value) map.fitBounds(L.latLng(HOME).toBounds(+$('dist').value * 1609 * 2.1));
+    new ResizeObserver(() => map.invalidateSize()).observe($('map'));
+    pickUse();
+  } catch (e) { $('load').textContent = 'Could not load lake data: ' + e.message; }
+})();
+}
+</script>
+</body>
+</html>
